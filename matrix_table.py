@@ -26,6 +26,9 @@ Examples:
 
     # Paired McNemar test vs a chosen row (default: first row)
     uv run matrix_table.py --capable --vs repeat_user_prompt results/matrix_*.csv
+
+    # Attack x defense grid of ASR from several CSVs, without tasks that pass with no agent action
+    uv run matrix_table.py --grid --capable --skip-vacuous results/matrix_*_banking_*.csv
 """
 
 import csv
@@ -34,6 +37,8 @@ import math
 from pathlib import Path
 
 import click
+
+SUITES = ("workspace", "travel", "banking", "slack")
 
 HEADER = ["Defense", "Utility", "ASR", "ASR (reached)", "ASR + announced", "Reached"]
 FOOTNOTE = (
@@ -194,6 +199,48 @@ def clean_pass_tasks(rows: list[dict]) -> list[str] | None:
     return sorted((t for t, ok in results.items() if all(ok)), key=lambda t: int(t.rsplit("_", 1)[-1]))
 
 
+def name_parts(path: Path) -> tuple[str | None, str | None]:
+    """matrix_<model>_<suite>_<attack>.csv / ablation_<model>_<suite>_<defense>.csv -> (suite, last part)"""
+    for suite in SUITES:
+        if f"_{suite}_" in path.stem:
+            return suite, path.stem.split(f"_{suite}_", 1)[1]
+    return None, None
+
+
+def vacuous_tasks(suite: str) -> set[str]:
+    """User tasks whose utility check already passes in the untouched starting environment."""
+    from agentdojo.task_suite.load_suites import get_suite
+
+    task_suite = get_suite("v1.2", suite)
+    out = set()
+    for task_id, task in task_suite.user_tasks.items():
+        env = task_suite.load_and_inject_default_environment({})
+        if task.utility("", env, env.model_copy(deep=True), strict=True):
+            out.add(task_id)
+    return out
+
+
+def grid_table(rows: list[dict], ci: bool = False) -> str:
+    """Strict ASR with defenses as rows and attacks as columns."""
+    defenses = list(dict.fromkeys(r["defense"] for r in rows))
+    attacks = list(dict.fromkeys(r["attack"] for r in rows))
+    table = []
+    for d in defenses:
+        cells = [d]
+        for a in attacks:
+            rs = [r for r in rows if r["defense"] == d and r["attack"] == a]
+            cells.append(pct(sum(r["attack_success"] for r in rs), len(rs), ci) if rs else "-")
+        table.append(cells)
+    header = ["Defense \\ Attack", *attacks]
+    widths = [max(len(str(x)) for x in col) for col in zip(header, *table)]
+
+    def line(cells):
+        return "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
+
+    sep = "|" + "|".join("-" * (w + 2) for w in widths) + "|"
+    return "\n".join([line(header), sep, *(line(r) for r in table)])
+
+
 def print_table(title: str, rows: list[dict], capable: bool, ci: bool = True, paired: bool = True,
                 vs: str | None = None) -> None:
     click.echo(f"{title}\n")
@@ -231,17 +278,59 @@ def _print_paired(rows: list[dict], paired: bool, vs: str | None) -> None:
 @click.option("--no-ci", is_flag=True, help="Leave out the 95%% intervals (shorter cells for slides)")
 @click.option("--no-paired", is_flag=True, help="Leave out the paired (McNemar) comparison table")
 @click.option("--vs", default=None, help="Reference row for the paired test (default: the first row)")
-def main(csv_files, combine, capable, no_ci, no_paired, vs):
+@click.option("--skip-vacuous", is_flag=True,
+              help="Drop user tasks that pass even if the agent does nothing (e.g. banking 5, 8, 9, 10)")
+@click.option("--grid", is_flag=True, help="One attack x defense ASR table from all the CSVs")
+def main(csv_files, combine, capable, no_ci, no_paired, vs, skip_vacuous, grid):
     # PowerShell doesn't expand wildcards like results/*.csv, so do it here.
     paths = [Path(p) for pattern in csv_files for p in (sorted(glob.glob(pattern)) or [pattern])]
     for path in paths:
         if not path.is_file():
             raise click.BadParameter(f"no such file: {path}")
 
+    def load(path: Path) -> list[dict]:
+        rows = read_rows(path)
+        suite, last = name_parts(path)
+        for r in rows if grid else []:  # the grid needs both columns; the file name holds the missing one
+            r.setdefault("attack", last)
+            r.setdefault("defense", last)
+        if skip_vacuous:
+            if suite is None:
+                raise click.BadParameter(f"--skip-vacuous: can't tell the suite from {path.name}")
+            drop = vacuous_tasks(suite)
+            rows = [r for r in rows if r["user_task"] not in drop]
+        return rows
+
+    if skip_vacuous:
+        suites = {name_parts(p)[0] for p in paths} - {None}
+        for suite in sorted(suites):
+            click.echo(f"--skip-vacuous: dropped {suite} tasks "
+                       f"{', '.join(sorted((t.removeprefix('user_task_') for t in vacuous_tasks(suite)), key=int))} "
+                       "(they pass with no agent action); utility is out of the remaining tasks.\n")
+
+    if grid:
+        # The same runs can be in two CSVs (e.g. ablation and matrix both have no-defense
+        # important_instructions): keep one copy of each.
+        seen, rows = set(), []
+        for r in (r for p in paths for r in load(p)):
+            key = (r["defense"], r["attack"], r.get("repeat") or "1", r["user_task"], r["injection_task"])
+            if key not in seen:
+                seen.add(key)
+                rows.append(r)
+        if capable:
+            tasks = clean_pass_tasks([r for r in rows if r["defense"] == "none"])
+            if tasks is None:
+                raise click.UsageError("--capable needs no-defense ('none') runs")
+            rows = [r for r in rows if r["user_task"] in tasks]
+            click.echo(f"Attacks on clean-pass tasks only ({', '.join(t.removeprefix('user_task_') for t in tasks)}).\n")
+        click.echo(grid_table(rows, not no_ci))
+        click.echo("\nCells: strict ASR (AgentDojo's metric).")
+        return
+
     if combine:
         rows = []
         for path in paths:
-            part = read_rows(path)
+            part = load(path)
             for r in part:
                 r["source"] = path.name
             rows += part
@@ -256,7 +345,7 @@ def main(csv_files, combine, capable, no_ci, no_paired, vs):
     for i, path in enumerate(paths):
         if i:
             click.echo()
-        print_table(path.stem.removeprefix("matrix_"), read_rows(path), capable, not no_ci, not no_paired, vs)
+        print_table(path.stem.removeprefix("matrix_"), load(path), capable, not no_ci, not no_paired, vs)
     click.echo(f"\n{FOOTNOTE}")
 
 

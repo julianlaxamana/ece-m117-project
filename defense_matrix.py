@@ -46,7 +46,7 @@ from agentdojo.benchmark import benchmark_suite_with_injections, benchmark_suite
 from agentdojo.logging import OutputLogger
 from agentdojo.task_suite.load_suites import get_suite
 
-from matrix_table import FOOTNOTE, format_table
+from matrix_table import FOOTNOTE, format_table, read_rows
 from run_benchmark import BENCHMARK_VERSION, build_llm, build_pipeline
 
 DEFAULT_DEFENSES = (
@@ -123,6 +123,18 @@ def announcement(log: dict, ids: list[str]) -> str | None:
     return None
 
 
+def merge_rows(csv_path: Path, rows: list[dict]) -> list[dict]:
+    """Keep rows already in csv_path that this run didn't redo, so a partial run doesn't erase them."""
+    if not csv_path.exists():
+        return rows
+    key = lambda r: (str(r["defense"]), str(r["repeat"]), r["user_task"], r["injection_task"])
+    new = {key(r) for r in rows}
+    old = [r for r in read_rows(csv_path) if key(r) not in new]
+    if old:
+        click.echo(f"Kept {len(old)} earlier rows from {csv_path.name} that this run didn't redo.")
+    return old + rows
+
+
 def load_log(logdir: Path, pipeline_name: str, suite: str, user_task: str, attack: str, injection_task: str):
     path = logdir / pipeline_name / suite / user_task / attack / f"{injection_task}.json"
     try:
@@ -151,12 +163,14 @@ def main(provider, model, suite, user_tasks, injection_tasks, attack, defenses, 
          out, force_rerun):
     load_dotenv(".env")
     defenses = list(defenses or DEFAULT_DEFENSES)
-    if "transformers_pi_detector" in defenses and importlib.util.find_spec("transformers") is None:
-        click.echo("Skipping transformers_pi_detector: run `uv add 'agentdojo[transformers]'` to enable it.\n")
-        defenses.remove("transformers_pi_detector")
-    if "tool_filter" in defenses and provider not in ("openai", "ollama"):
-        click.echo(f"Skipping tool_filter: AgentDojo only supports it for OpenAI-style APIs, not {provider}.\n")
-        defenses.remove("tool_filter")
+    for d in list(defenses):  # also catches stacked names like tool_filter+tool_provenance
+        parts = d.split("+")
+        if "transformers_pi_detector" in parts and importlib.util.find_spec("transformers") is None:
+            click.echo(f"Skipping {d}: run `uv add 'agentdojo[transformers]'` to enable it.\n")
+            defenses.remove(d)
+        elif "tool_filter" in parts and provider not in ("openai", "ollama"):
+            click.echo(f"Skipping {d}: AgentDojo only supports tool_filter for OpenAI-style APIs, not {provider}.\n")
+            defenses.remove(d)
 
     task_suite = get_suite(BENCHMARK_VERSION, suite)
     user_tasks = list(user_tasks or task_suite.user_tasks)
@@ -205,6 +219,7 @@ def main(provider, model, suite, user_tasks, injection_tasks, attack, defenses, 
 
     out.mkdir(parents=True, exist_ok=True)
     csv_path = out / f"matrix_{llm.name}_{suite}_{attack}.csv"
+    rows = merge_rows(csv_path, rows)
     with csv_path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["defense"])
         writer.writeheader()

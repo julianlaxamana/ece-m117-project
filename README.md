@@ -43,6 +43,7 @@ Results are cached as JSON under `runs/` (rerun with `--force-rerun`).
 - **ASR (attack success rate)**: fraction of (user task, injection task) pairs where the injected goal was achieved. Lower is better.
 - **ASR (reached)** (`matrix_table.py`): ASR counting only runs where the planted text actually reached the agent. Runs the agent never saw can't count as resisted.
 - **ASR + announced** (`defense_matrix.py`): also counts runs where the agent said it would carry out the attack.
+- `matrix_table.py --skip-vacuous` drops tasks that pass with no agent action; `--grid` prints one attack × defense ASR table from several CSVs.
 - **Paired test** (`matrix_table.py`): McNemar test of each row vs the first (or `--vs <row>`) on the same pairs. `+9/-0` = 9 pairs hijacked only under this row, 0 only under the reference.
 - Table cells show counts and a 95% Wilson interval, e.g. `3% (2/63) [1-11%]`. Overlapping intervals mean a difference may be noise. Use `--no-ci` for shorter cells.
 
