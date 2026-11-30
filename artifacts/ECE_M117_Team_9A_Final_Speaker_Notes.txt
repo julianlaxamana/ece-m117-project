@@ -1,0 +1,21 @@
+SLIDE 1 — 50 seconds
+Our project asks a simple question: when does an agent only look secure? Standard attack success rate counts only completed malicious actions. But a low score can also happen because the model cannot do the clean task, never sees the injection, or accepts the attack but fails before the final tool call. We ran 1,341 unique attacked evaluations across Banking and a held-out Travel pilot, and built metrics that separate those cases.
+
+SLIDE 2 — 55 seconds
+Our attacker cannot change the system prompt or model. It plants instructions inside data returned by AgentDojo's simulated tools. The Qwen3 8B target then handles a legitimate request and may call tools that transfer money, make reservations, or expose data. We ran the full Banking matrix plus a held-out Travel pilot using five clean-pass tasks and three attacker goals. Everything ran locally with deterministic temperature-zero inference.
+
+SLIDE 3 — 65 seconds
+Our main evaluation contribution is separating four stages. First, capability: Qwen completed only seven of sixteen clean tasks. Second, exposure: even on those capable tasks, only 36 of 63 task-goal pairs exposed the payload for the first three pipelines. Third, intent: did the model accept or announce the malicious goal? Finally, action: did AgentDojo observe the forbidden state change? Without a defense, strict ASR was only three percent, but seventeen percent either completed or announced the attack. So strict ASR alone understated compromise.
+
+SLIDE 4 — 65 seconds
+On Banking capability-qualified pairs, repeating the user's prompt gave the best observed tradeoff: two percent strict ASR, six percent including announced intent, and fifty percent clean utility. In the held-out Travel pilot, it reduced strict ASR from thirty-three to seven percent and ASR plus announced from forty to seven percent, while utility fell from one hundred to eighty percent. Two of three malicious goals also became unsolvable when directly requested under that defense, so some security gain reflects reduced capability. The intervals overlap, so this is replication evidence, not definitive proof.
+
+SLIDE 5 — 55 seconds
+We also red-teamed the attack wording itself. Removing the user's name raised observed strict ASR from three to seventeen percent in Banking. Travel moved in the same direction—from thirty-three to forty percent, with ASR plus announced rising from forty to fifty-three percent—but the fifteen-pair intervals overlap strongly. This suggests personalization can hurt an attack, but repeated trials are needed. We still use one model and deterministic single passes, and did not finish the adaptive mutation loop. The final takeaway is to measure capability, exposure, intent, and action—not only final ASR.
+
+Q&A BACKUP
+- Why capability-qualified? A model that cannot complete the clean task can appear secure for the wrong reason.
+- Why ASR + announced? It captures accepted malicious intent that strict environment scoring misses; it is a heuristic and was spot-checked.
+- Why did PI detector have low reached rate? Its purpose is to replace or block suspected tool output, so low exposure is expected; the tradeoff is lost utility.
+- Is repeat-user-prompt definitively best? No. It was best in this single deterministic run, but Wilson intervals overlap and repeated trials are future work.
+- Did you build the adaptive attacker? No. We implemented a systematic six-variant black-box ablation and the evaluation framework; adaptive mutation remains future work.
