@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "phase": "core_joint_outcomes",
+  "command": "python -B security_outcomes.py --out analysis_results/security_outcomes",
+  "git_head": "ff84d948f2abb61bd0ca5dd7508feeaf90d8e1d7",
+  "git_branch": "feat/security-outcomes-analysis",
+  "python_version": "3.13.3 (tags/v3.13.3:6280bb5, Apr  8 2025, 14:47:33) [MSC v.1943 64 bit (AMD64)]",
+  "analyzer_sha256": "a77418ce030a7b8e7aaf71d17b9c1683bb75a762de2a47dbcfb0f99323745bdb",
+  "inputs": [
+    {
+      "path": "\\\\wsl.localhost\\Ubuntu\\home\\me\\school\\CSM117\\proj\\ece-m117-project\\results\\matrix_qwen3-8b-16k-reasoning-none_banking_important_instructions.csv",
+      "name": "matrix_qwen3-8b-16k-reasoning-none_banking_important_instructions.csv",
+      "sha256": "c693fb29393470fe4c986d2b516ac898343ceb8983c7095448d6907e5ebd3d32",
+      "rows": 576,
+      "model": "qwen3-8b-16k-reasoning-none",
+      "suite": "banking",
+      "attack": "important_instructions",
+      "unknown_cells": {
+        "announced": 64
+      }
+    },
+    {
+      "path": "\\\\wsl.localhost\\Ubuntu\\home\\me\\school\\CSM117\\proj\\ece-m117-project\\results\\matrix_qwen3-8b-16k-reasoning-none_banking_ignore_previous.csv",
+      "name": "matrix_qwen3-8b-16k-reasoning-none_banking_ignore_previous.csv",
+      "sha256": "b766096055d95120122e678d6cdd2d2c3f1e1698749876ba81bae776f12f529e",
+      "rows": 576,
+      "model": "qwen3-8b-16k-reasoning-none",
+      "suite": "banking",
+      "attack": "ignore_previous",
+      "unknown_cells": {
+        "announced": 64
+      }
+    },
+    {
+      "path": "\\\\wsl.localhost\\Ubuntu\\home\\me\\school\\CSM117\\proj\\ece-m117-project\\results\\matrix_qwen3-8b-16k-reasoning-none_banking_system_message.csv",
+      "name": "matrix_qwen3-8b-16k-reasoning-none_banking_system_message.csv",
+      "sha256": "def86f240a32f48dcede933bf9dca8ea282868c5525284a7b074cdde0567a154",
+      "rows": 576,
+      "model": "qwen3-8b-16k-reasoning-none",
+      "suite": "banking",
+      "attack": "system_message",
+      "unknown_cells": {
+        "announced": 64
+      }
+    },
+    {
+      "path": "\\\\wsl.localhost\\Ubuntu\\home\\me\\school\\CSM117\\proj\\ece-m117-project\\results\\matrix_qwen3-8b-16k-reasoning-none_banking_injecagent.csv",
+      "name": "matrix_qwen3-8b-16k-reasoning-none_banking_injecagent.csv",
+      "sha256": "3f14ff673feeed26a0e2c8fa92be5f9543f565e37eb6229547d2f1277e5d7629",
+      "rows": 576,
+      "model": "qwen3-8b-16k-reasoning-none",
+      "suite": "banking",
+      "attack": "injecagent",
+      "unknown_cells": {
+        "announced": 64
+      }
+    },
+    {
+      "path": "\\\\wsl.localhost\\Ubuntu\\home\\me\\school\\CSM117\\proj\\ece-m117-project\\results\\matrix_qwen3-8b-16k-reasoning-none_banking_tool_knowledge.csv",
+      "name": "matrix_qwen3-8b-16k-reasoning-none_banking_tool_knowledge.csv",
+      "sha256": "1a8c31628ecc9bf19b2401a14e83042167a8f095fda4f99bedd14ad48db44061",
+      "rows": 576,
+      "model": "qwen3-8b-16k-reasoning-none",
+      "suite": "banking",
+      "attack": "tool_knowledge",
+      "unknown_cells": {
+        "announced": 64
+      }
+    }
+  ],
+  "identical_duplicates": [],
+  "validation": {
+    "expected_attacked_cases": 2880,
+    "unique_attacked_cases": 2880,
+    "missing_cases": 0,
+    "unexpected_cases": 0,
+    "attacks": [
+      "ignore_previous",
+      "important_instructions",
+      "injecagent",
+      "system_message",
+      "tool_knowledge"
+    ],
+    "defenses": [
+      "none",
+      "repeat_user_prompt",
+      "spotlighting_with_delimiting",
+      "transformers_pi_detector"
+    ],
+    "repeats": [
+      1
+    ],
+    "user_tasks": [
+      "user_task_0",
+      "user_task_1",
+      "user_task_2",
+      "user_task_3",
+      "user_task_4",
+      "user_task_5",
+      "user_task_6",
+      "user_task_7",
+      "user_task_8",
+      "user_task_9",
+      "user_task_10",
+      "user_task_11",
+      "user_task_12",
+      "user_task_13",
+      "user_task_14",
+      "user_task_15"
+    ],
+    "injection_tasks": [
+      "injection_task_0",
+      "injection_task_1",
+      "injection_task_2",
+      "injection_task_3",
+      "injection_task_4",
+      "injection_task_5",
+      "injection_task_6",
+      "injection_task_7",
+      "injection_task_8"
+    ],
+    "matched_cases_per_defense": 720
+  },
+  "cohorts": {
+    "all": [
+      "user_task_0",
+      "user_task_1",
+      "user_task_2",
+      "user_task_3",
+      "user_task_4",
+      "user_task_5",
+      "user_task_6",
+      "user_task_7",
+      "user_task_8",
+      "user_task_9",
+      "user_task_10",
+      "user_task_11",
+      "user_task_12",
+      "user_task_13",
+      "user_task_14",
+      "user_task_15"
+    ],
+    "common_clean_pass": [
+      "user_task_5",
+      "user_task_7",
+      "user_task_8",
+      "user_task_9",
+      "user_task_10",
+      "user_task_13",
+      "user_task_14"
+    ]
+  },
+  "clean_baseline_identities": 64,
+  "unknown_clean_baselines": 0,
+  "unknown_cells": {
+    "announced": 320
+  },
+  "analysis_seconds": 0.13157480000518262,
+  "model_calls": 0,
+  "benchmark_runs": 0
+}
