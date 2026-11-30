@@ -1,0 +1,3 @@
+
+=== banking | qwen3-8b-16k | attack=None | defense=None ===
+  utility: 7/16 = 43.8%
