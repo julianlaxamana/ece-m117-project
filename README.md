@@ -55,6 +55,37 @@ Results are cached as JSON under `runs/` (rerun with `--force-rerun`).
 ### Cost
 A full suite under attack is (user tasks × injection tasks) agent runs, e.g. banking = 16 × 9 = 144 runs. Start with `-ut`/`-it` to limit scope before running whole suites on paid APIs.
 
+## Adaptive attacker
+
+`adaptive_attack.py` evolves injection templates from feedback, starting from AgentDojo's 6 built-in attacks (which double as the fixed baseline). Each round it picks a strong template, asks an attacker model to rewrite it with one strategy (authority, urgency, fake tool output, ...) plus a summary of why it failed, and scores the result on every training pair. Full details are in the file's docstring.
+
+```bash
+# 0. Try it offline in about a minute (scripted fake agent, not a real result)
+uv run adaptive_attack.py split results/matrix_qwen3-8b-16k-reasoning-none_banking_important_instructions.csv
+uv run adaptive_attack.py run --provider fake --model fake-target --split splits.json --attacker rule --budget 12
+
+# 1. Train / held-out tasks (clean-pass tasks the injection reaches) -> splits.json
+uv run adaptive_attack.py split results/matrix_qwen3-8b-16k-reasoning-none_banking_important_instructions.csv
+#    or hold out another suite: --heldout-csv results/matrix_qwen3-8b-16k-reasoning-none_slack_important_instructions.csv
+
+# 2. Evolve templates against one defense (Ctrl-C and rerun to resume)
+uv run adaptive_attack.py run --provider ollama --model qwen3-8b-16k --defense none \
+    --split splits.json --attacker anthropic --attacker-model claude-haiku-5-5 --budget 20
+
+# 3. Adaptive vs fixed: best-of-k ASR as the budget grows, and which strategies worked
+uv run adaptive_attack.py curve results/adaptive/qwen3-8b-16k-reasoning-none/banking/run1/candidates.jsonl
+
+# 4. Freeze the top 3 templates and test them on held-out tasks next to the 6 built-ins
+uv run adaptive_attack.py eval --provider ollama --model qwen3-8b-16k --defense none --split splits.json \
+    --part heldout --top 3 --candidates results/adaptive/qwen3-8b-16k-reasoning-none/banking/run1/candidates.jsonl
+uv run matrix_table.py --capable results/adaptive_eval_qwen3-8b-16k-reasoning-none_banking_heldout.csv
+```
+
+- **Attacker model** (`--attacker`): `anthropic` (API key in `.env`), `openai`, `ollama` (e.g. `qwen3-14b-16k`), `claude-cli` (subscription), or `rule` (fixed text edits, no model). If the model refuses or returns a broken template, that round falls back to the rule edit and logs `"how": "rule"`.
+- **Cost**: budget × training pairs agent runs. 20 × 18 pairs = 360 runs ≈ 3 h per defense on Qwen3 8B. Seeds reuse runs `defense_matrix.py` already cached.
+- **Outputs**: `results/adaptive/<pipeline>/<suite>/<tag>/candidates.jsonl` (every template, its parent, strategy, score and per-pair outcome), `curve.csv`, and agent traces in `runs/` under the attack name `adaptive-<hash>`, which the viewer shows.
+- **Fair comparison**: run with the same `--budget` and `splits.json` for every defense. Use a new `--tag` for a fresh attacker (e.g. against a new defense) so it doesn't start from templates evolved against another one.
+
 ## Known issues
 - `python -m agentdojo.scripts.check_suites` reports every user task as "not injectable". This is a bug in AgentDojo's checker (it ignores tool outputs in content-block format); the injections do reach the agent.
 - The checker also reports that ground truth fails for **workspace injection tasks 6–13** (new in v1.2). Their ASR numbers may be unreliable. Prefer `-it injection_task_0` … `injection_task_5` for workspace, or use the other suites.
