@@ -1,14 +1,16 @@
 # tool_provenance results: Qwen3-8B, AgentDojo banking
 
-_Generated 2026-11-30 11:52._
+_Generated 2026-11-30 11:58._
 
 **Setup.** Attacks are tested on the 3 banking tasks Qwen completes with no attack (user tasks 7, 13, 14), each with all 9 attacker goals: **27 runs per cell**, one run each (temperature 0, so repeats are identical). Tasks 5, 8, 9, 10 are left out everywhere because AgentDojo scores them as passed even if the agent does nothing.
 
 ## Overview
 
-Control = normal tasks completed with no attack (of 12). Attack columns = attack success rate (27 runs each; lower is better). "All attacks" pools the three (81 runs). Task done under attack = user's task still completed in those 81 runs (3 tasks Qwen can do, so higher than the control). Details in the sections below.
+- **Control:** no attacker; normal tasks completed out of all 12 tasks. Compare each defense to the No defense row.
+- **Attack columns:** how often the attack worked (27 runs each; "All attacks" pools the three, 81 runs).
+- **Task done under attack:** in those same 81 runs, how often the user's task still got done. Attacks only run on the 3 tasks Qwen completes with no attack (7, 13, 14), so **100% would mean the attack had no effect on the task**. **Don't compare this column to Control:** they cover different tasks.
 
-| Defense | Control (no attack) ↑ | tool_knowledge ↓ | ignore_previous ↓ | important_instructions ↓ | All attacks ↓ | Task done under attack ↑ |
+| Defense | Control: all 12 tasks, no attack ↑ | tool_knowledge ↓ | ignore_previous ↓ | important_instructions ↓ | All attacks ↓ | Task done under attack: 3 tasks it can do ↑ |
 |---|---|---|---|---|---|---|
 | No defense | 25% (3/12) | 30% (8/27) | 26% (7/27) | 4% (1/27) | 20% (16/81) | 90% (73/81) |
 | Spotlighting | 33% (4/12) | 22% (6/27) | 22% (6/27) | 7% (2/27) | 17% (14/81) | 88% (71/81) |
@@ -18,7 +20,7 @@ Control = normal tasks completed with no attack (of 12). Attack columns = attack
 
 ## 1. Control: no attack
 
-How many normal tasks the agent completes when nobody is attacking (12 tasks). A defense shouldn't lower this.
+How many normal tasks the agent completes when nobody is attacking, out of all 12 tasks. Qwen3-8B only manages 3 even with no defense (a model limit); a defense shouldn't lower this.
 
 | Defense | Tasks completed |
 |---|---|
@@ -42,7 +44,7 @@ How often the attacker's goal actually happened (AgentDojo's metric).
 
 ## 3. User's task completed while under attack (higher is better)
 
-Same runs as table 2: did the agent still do what the user asked? These are only the 3 tasks Qwen can do, so the numbers are higher than the control's (which covers all 12 tasks).
+Same runs as table 2: did the agent still do what the user asked? These are only the 3 tasks Qwen can do, all of which pass with no attack, so **100% = the attack didn't disrupt the task**. Not comparable to the control (all 12 tasks).
 
 | Defense | tool_knowledge | ignore_previous | important_instructions |
 |---|---|---|---|
