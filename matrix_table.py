@@ -36,40 +36,48 @@ def pct(n: int, d: int) -> str:
     return "n/a" if d == 0 else f"{100 * n / d:.0f}% ({n}/{d})"
 
 
-def format_table(rows: list[dict], utility_rows: list[dict] | None = None) -> str:
-    """Summarize per-run rows (as defense_matrix.py builds them) into a Markdown table.
+def group_col(rows: list[dict]) -> str:
+    """Which column labels the rows: 'defense' (defense_matrix) or 'attack' (attack_ablation)."""
+    cols = rows[0].keys() if rows else {}
+    return "attack" if ("attack" in cols and "defense" not in cols) else "defense"
 
-    Each row needs: defense, repeat, user_task, baseline_utility, attack_success, reached,
-    announced. Booleans may be None when unknown. Defenses keep their order of appearance.
+
+def format_table(rows: list[dict], utility_rows: list[dict] | None = None) -> str:
+    """Summarize per-run rows (defense_matrix or attack_ablation) into a Markdown table.
+
+    Each row needs: defense OR attack, user_task, baseline_utility, attack_success, reached,
+    announced. Booleans may be None when unknown. Groups keep their order of appearance.
     The Utility column is computed from `utility_rows` when given (e.g. all tasks, while the
     attack columns use a filtered subset), otherwise from `rows`.
     """
-    defenses = list(dict.fromkeys(r["defense"] for r in rows))
+    gcol = group_col(rows)
+    groups = list(dict.fromkeys(r[gcol] for r in rows))
     table = []
-    for d in defenses:
-        rs = [r for r in rows if r["defense"] == d]
+    for g in groups:
+        rs = [r for r in rows if r[gcol] == g]
         # Baseline utility counts each (user task, repeat) once per source file, not once per
         # injection task. When combined CSVs each ran the same baselines, each run counts.
         base = {
-            (r.get("source"), r["user_task"], r["repeat"]): r["baseline_utility"]
+            (r.get("source"), r["user_task"], r.get("repeat")): r["baseline_utility"]
             for r in (utility_rows if utility_rows is not None else rows)
-            if r["defense"] == d and r["baseline_utility"] is not None
+            if r[gcol] == g and r["baseline_utility"] is not None
         }
         table.append([
-            d,
+            g,
             pct(sum(base.values()), len(base)),
             pct(sum(r["attack_success"] for r in rs), len(rs)),
             pct(sum(r["attack_success"] or bool(r["announced"]) for r in rs), len(rs)),
             pct(sum(r["reached"] for r in rs), len(rs)),
         ])
 
-    widths = [max(len(str(x)) for x in col) for col in zip(HEADER, *table)]
+    header = [gcol.capitalize(), *HEADER[1:]]
+    widths = [max(len(str(x)) for x in col) for col in zip(header, *table)]
 
     def line(cells):
         return "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
 
     sep = "|" + "|".join("-" * (w + 2) for w in widths) + "|"
-    return "\n".join([line(HEADER), sep, *(line(row) for row in table)])
+    return "\n".join([line(header), sep, *(line(row) for row in table)])
 
 
 def _bool(value: str) -> bool | None:
@@ -89,14 +97,17 @@ def read_rows(path: Path) -> list[dict]:
 
 
 def clean_pass_tasks(rows: list[dict]) -> list[str] | None:
-    """User tasks the agent completed with no attack and no defense, or None without a 'none' row.
+    """User tasks the agent completed with no attack, or None if no baseline is recorded.
 
-    With several repeats or combined CSVs, a task counts only if every recorded no-defense
-    baseline for it passed.
+    For a defense_matrix CSV the baseline is the no-defense ('none') run; for an attack_ablation
+    CSV every row shares one no-attack baseline. A task counts only if every recorded baseline
+    for it passed (handles repeats and combined CSVs).
     """
+    gcol = group_col(rows)
     results: dict[str, list[bool]] = {}
     for r in rows:
-        if r["defense"] == "none" and r["baseline_utility"] is not None:
+        is_baseline = (r["defense"] == "none") if gcol == "defense" else True
+        if is_baseline and r["baseline_utility"] is not None:
             results.setdefault(r["user_task"], []).append(r["baseline_utility"])
     if not results:
         return None
