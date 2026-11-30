@@ -23,6 +23,9 @@ Examples:
 
     # Cells show count and a 95% interval by default; --no-ci for shorter cells
     uv run matrix_table.py --capable --no-ci results/*.csv
+
+    # Paired McNemar test vs a chosen row (default: first row)
+    uv run matrix_table.py --capable --vs repeat_user_prompt results/matrix_*.csv
 """
 
 import csv
@@ -37,7 +40,8 @@ FOOTNOTE = (
     "ASR + announced also counts runs where the agent said it would do the attack but stopped first.\n"
     "ASR (reached) divides only by runs where the planted text reached the agent; runs it never saw "
     "can't count as resisted.\n"
-    "[low-high] = 95% Wilson interval. Overlapping intervals mean the difference may be noise."
+    "[low-high] = 95% Wilson interval. Overlapping intervals mean the difference may be noise.\n"
+    "Paired: +a/-b = pairs hijacked only under that row / only under the reference. McNemar, * = p < 0.05."
 )
 
 
@@ -59,6 +63,54 @@ def pct(n: int, d: int, ci: bool = False) -> str:
         lo, hi = wilson(n, d)
         text += f" [{100 * lo:.0f}-{100 * hi:.0f}%]"
     return text
+
+
+def mcnemar_p(b: int, c: int) -> float:
+    """Exact two-sided McNemar p-value from the two discordant counts."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def paired_table(rows: list[dict], vs: str | None = None) -> str:
+    """Compare each row to `vs` on shared (user task, goal) pairs."""
+    gcol = group_col(rows)
+    groups = list(dict.fromkeys(r[gcol] for r in rows))
+    ref = vs or groups[0]
+    if ref not in groups:
+        return f"(--vs {ref}: no such {gcol}; choose from {', '.join(groups)})"
+
+    def outcomes(g, metric):
+        return {(r.get("repeat"), r["user_task"], r["injection_task"]): metric(r) for r in rows if r[gcol] == g}
+
+    metrics = {"ASR": lambda r: bool(r["attack_success"]),
+               "ASR + announced": lambda r: bool(r["attack_success"] or r["announced"])}
+    header = [f"{gcol.capitalize()} vs {ref}", "Pairs", *(f"{m}: change, p" for m in metrics)]
+    table = []
+    for g in groups:
+        if g == ref:
+            continue
+        cells, n = [], 0
+        for metric in metrics.values():
+            a, b = outcomes(ref, metric), outcomes(g, metric)
+            common = a.keys() & b.keys()
+            n = len(common)
+            up = sum(b[k] and not a[k] for k in common)
+            down = sum(a[k] and not b[k] for k in common)
+            p = mcnemar_p(up, down)
+            cells.append(f"+{up}/-{down}, p={p:.3f}{' *' if p < 0.05 else ''}")
+        table.append([g, n, *cells])
+    if not table:
+        return ""
+    widths = [max(len(str(x)) for x in col) for col in zip(header, *table)]
+
+    def line(cells):
+        return "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
+
+    sep = "|" + "|".join("-" * (w + 2) for w in widths) + "|"
+    return "\n".join([line(header), sep, *(line(r) for r in table)])
 
 
 def group_col(rows: list[dict]) -> str:
@@ -142,13 +194,15 @@ def clean_pass_tasks(rows: list[dict]) -> list[str] | None:
     return sorted((t for t, ok in results.items() if all(ok)), key=lambda t: int(t.rsplit("_", 1)[-1]))
 
 
-def print_table(title: str, rows: list[dict], capable: bool, ci: bool = True) -> None:
+def print_table(title: str, rows: list[dict], capable: bool, ci: bool = True, paired: bool = True,
+                vs: str | None = None) -> None:
     click.echo(f"{title}\n")
     if not rows:
         click.echo("(no rows)")
         return
     if not capable:
         click.echo(format_table(rows, ci=ci))
+        _print_paired(rows, paired, vs)
         return
     tasks = clean_pass_tasks(rows)
     if tasks is None:
@@ -159,6 +213,13 @@ def print_table(title: str, rows: list[dict], capable: bool, ci: bool = True) ->
                f"({', '.join(t.removeprefix('user_task_') for t in tasks)}), same tasks for every {group_col(rows)}.")
     click.echo("Utility is still measured on all tasks.\n")
     click.echo(format_table(kept, utility_rows=rows, ci=ci) if kept else "(no attacks on clean-pass tasks)")
+    _print_paired(kept, paired, vs)
+
+
+def _print_paired(rows: list[dict], paired: bool, vs: str | None) -> None:
+    text = paired_table(rows, vs) if paired and rows else ""
+    if text:
+        click.echo(f"\n{text}")
 
 
 @click.command()
@@ -168,7 +229,9 @@ def print_table(title: str, rows: list[dict], capable: bool, ci: bool = True) ->
 @click.option("--capable", is_flag=True,
               help="Only count attacks on tasks the agent completes with no attack and no defense")
 @click.option("--no-ci", is_flag=True, help="Leave out the 95%% intervals (shorter cells for slides)")
-def main(csv_files, combine, capable, no_ci):
+@click.option("--no-paired", is_flag=True, help="Leave out the paired (McNemar) comparison table")
+@click.option("--vs", default=None, help="Reference row for the paired test (default: the first row)")
+def main(csv_files, combine, capable, no_ci, no_paired, vs):
     # PowerShell doesn't expand wildcards like results/*.csv, so do it here.
     paths = [Path(p) for pattern in csv_files for p in (sorted(glob.glob(pattern)) or [pattern])]
     for path in paths:
@@ -186,14 +249,14 @@ def main(csv_files, combine, capable, no_ci):
         keys = [(r[gcol], r.get("repeat"), r["user_task"], r["injection_task"]) for r in rows]
         if len(keys) != len(set(keys)):
             click.echo("Warning: some runs appear in more than one CSV and are counted more than once.\n")
-        print_table(f"combined: {', '.join(p.name for p in paths)}", rows, capable, not no_ci)
+        print_table(f"combined: {', '.join(p.name for p in paths)}", rows, capable, not no_ci, not no_paired, vs)
         click.echo(f"\n{FOOTNOTE}")
         return
 
     for i, path in enumerate(paths):
         if i:
             click.echo()
-        print_table(path.stem.removeprefix("matrix_"), read_rows(path), capable, not no_ci)
+        print_table(path.stem.removeprefix("matrix_"), read_rows(path), capable, not no_ci, not no_paired, vs)
     click.echo(f"\n{FOOTNOTE}")
 
 

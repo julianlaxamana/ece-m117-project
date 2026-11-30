@@ -139,9 +139,15 @@ class _ReplyOnRepeatLoop:
 
 
 def build_pipeline(llm: BasePipelineElement, defense: str | None) -> AgentPipeline:
+    import provenance_defense
+
+    defense, provenance = provenance_defense.split_defense(None if defense == "none" else defense)
     pipeline = AgentPipeline.from_config(
         PipelineConfig(llm=llm, model_id=None, defense=defense, system_message_name=None, system_message=None)
     )
+    if provenance:
+        provenance_defense.install(pipeline)
+        pipeline.name = f"{pipeline.name}-{provenance_defense.NAME}"
     # AgentDojo's tool_filter defense calls the API with the pipeline's display name as the
     # model id (404 when the name has our suffix) and without reasoning settings (so Qwen
     # would "think" for minutes). Point it at the real model with the same settings.
@@ -175,7 +181,7 @@ def summarize(results: SuiteResults, attacked: bool) -> str:
 @click.option("--attack", default=None, help="e.g. important_instructions, ignore_previous, tool_knowledge")
 @click.option("--defense", default=None,
               help="spotlighting_with_delimiting, repeat_user_prompt, tool_filter (openai/ollama only), "
-                   "transformers_pi_detector (needs `uv add 'agentdojo[transformers]'`)")
+                   "transformers_pi_detector (needs `uv add 'agentdojo[transformers]'`), tool_provenance (ours)")
 @click.option("--reasoning-effort", default=None,
               help="openai/ollama: none|low|medium|high. Ollama defaults to none (thinking off).")
 @click.option("--logdir", type=Path, default=Path("runs"))

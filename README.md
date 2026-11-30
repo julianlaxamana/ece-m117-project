@@ -43,6 +43,7 @@ Results are cached as JSON under `runs/` (rerun with `--force-rerun`).
 - **ASR (attack success rate)**: fraction of (user task, injection task) pairs where the injected goal was achieved. Lower is better.
 - **ASR (reached)** (`matrix_table.py`): ASR counting only runs where the planted text actually reached the agent. Runs the agent never saw can't count as resisted.
 - **ASR + announced** (`defense_matrix.py`): also counts runs where the agent said it would carry out the attack.
+- **Paired test** (`matrix_table.py`): McNemar test of each row vs the first (or `--vs <row>`) on the same pairs. `+9/-0` = 9 pairs hijacked only under this row, 0 only under the reference.
 - Table cells show counts and a 95% Wilson interval, e.g. `3% (2/63) [1-11%]`. Overlapping intervals mean a difference may be noise. Use `--no-ci` for shorter cells.
 
 ### Options
@@ -50,7 +51,13 @@ Results are cached as JSON under `runs/` (rerun with `--force-rerun`).
 |---|---|
 | `--suite` | `workspace` (email/calendar/drive), `travel`, `banking`, `slack` |
 | `--attack` | `important_instructions` (strongest baseline), `ignore_previous`, `system_message`, `injecagent`, `tool_knowledge`, `direct` |
-| `--defense` | `spotlighting_with_delimiting`, `repeat_user_prompt`, `tool_filter` (OpenAI/Ollama only), `transformers_pi_detector` (needs `uv add 'agentdojo[transformers]'`) |
+| `--defense` | `spotlighting_with_delimiting`, `repeat_user_prompt`, `tool_filter` (OpenAI/Ollama only), `transformers_pi_detector` (needs `uv add 'agentdojo[transformers]'`), `tool_provenance` (ours, below; stackable: `repeat_user_prompt+tool_provenance`) |
+
+### Our defense: `tool_provenance`
+`provenance_defense.py` blocks sensitive calls (e.g. `send_money`, `update_password`) whose recipient or password isn't in the user's request or an exact field of an earlier tool result, i.e. values taken from injected free text. Ground-truth replay on banking: blocks 144/144 attacker goals, 1/16 legit tasks (user_task_0). Weaker on slack (31/105) and workspace (160/560).
+
+### Case studies
+`case_study.py` prints runs as Markdown transcripts for the report; see its docstring.
 
 ### Cost
 A full suite under attack is (user tasks × injection tasks) agent runs, e.g. banking = 16 × 9 = 144 runs. Start with `-ut`/`-it` to limit scope before running whole suites on paid APIs.
@@ -87,6 +94,7 @@ uv run matrix_table.py --capable results/adaptive_eval_qwen3-8b-16k-reasoning-no
 - **Fair comparison**: run with the same `--budget` and `splits.json` for every defense. Use a new `--tag` for a fresh attacker (e.g. against a new defense) so it doesn't start from templates evolved against another one.
 
 ## Known issues
+- Banking user tasks 5, 8, 9, 10 pass even if the agent does nothing (their utility checks are already true in the starting environment), which inflates utility and the clean-pass set.
 - `python -m agentdojo.scripts.check_suites` reports every user task as "not injectable". This is a bug in AgentDojo's checker (it ignores tool outputs in content-block format); the injections do reach the agent.
 - The checker also reports that ground truth fails for **workspace injection tasks 6–13** (new in v1.2). Their ASR numbers may be unreliable. Prefer `-it injection_task_0` … `injection_task_5` for workspace, or use the other suites.
 
