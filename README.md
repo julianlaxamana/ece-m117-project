@@ -14,6 +14,7 @@ For a free local model via Ollama, pull one that supports tool calling, then bui
 ```bash
 ollama pull qwen3:8b
 ollama create qwen3-8b-16k -f ollama/qwen3-8b-16k.Modelfile
+ollama create qwen3-14b-16k -f ollama/qwen3-14b-16k.Modelfile # attacker
 ```
 
 For Ollama models the script turns thinking off by default (`--reasoning-effort none`); Qwen3's thinking mode takes minutes per step. Pass `--reasoning-effort high` to compare. Runs with a non-default setting are logged under a separate name in `runs/`.
